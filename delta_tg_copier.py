@@ -23,6 +23,12 @@ log = logging.getLogger("delta_copier")
 load_dotenv(dotenv_path=Path(__file__).resolve().parent / ".env")
 
 
+async def run_blocking(func, *args):
+    """Run a blocking function in a thread (works on Python 3.7+, unlike asyncio.to_thread)."""
+    loop = asyncio.get_running_loop()
+    return await loop.run_in_executor(None, lambda: func(*args))
+
+
 def require_env(name: str) -> str:
     value = os.environ.get(name, "").strip().strip("'\"")
     if not value:
@@ -128,7 +134,7 @@ async def start_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def reload_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not update.effective_chat or update.effective_chat.id != ALLOWED_CHAT_ID:
         return
-    await asyncio.to_thread(load_products)
+    await run_blocking(load_products)
     await update.effective_message.reply_text(f"Reloaded {len(PRODUCT_CACHE)} contracts.")
 
 
@@ -163,7 +169,7 @@ async def handle_trade_signal(update: Update, context: ContextTypes.DEFAULT_TYPE
             return f"🧪 {acct['name']}: DRY RUN {side.upper()} {qty} {symbol}"
         try:
             # requests is blocking, so run it in a thread to keep the bot responsive
-            order = await asyncio.to_thread(
+            order = await run_blocking(
                 place_delta_order, acct["key"], acct["secret"], product_id, side, qty
             )
             return f"✅ {acct['name']}: {side.upper()} {qty} {symbol} (Order ID: {order.get('id')})"
